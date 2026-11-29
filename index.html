@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trip Tracker">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Trip Tracker</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--card2:#273449;--text:#f1f5f9;--muted:#94a3b8;--accent:#14b8a6;--accent2:#0d9488;--danger:#f87171;--line:#334155}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:16px}
+body{padding-top:env(safe-area-inset-top);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+.hide{display:none!important}
+/* login */
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.lbox{width:100%;max-width:360px;background:var(--card);border-radius:20px;padding:28px}
+.lbox h1{margin:0 0 4px;font-size:26px}
+.lbox p{margin:0 0 20px;color:var(--muted)}
+/* layout */
+#app{padding:16px 16px calc(90px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+h2{margin:6px 0 14px;font-size:24px}
+.muted{color:var(--muted)}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:14px;padding:14px}
+.stat small{color:var(--muted);display:block;margin-bottom:4px}
+.stat b{font-size:20px}
+.big{font-size:34px;font-weight:700;margin:2px 0}
+.trip{cursor:pointer}
+.trip .nm{font-size:18px;font-weight:600}
+.pill{background:var(--card2);padding:3px 10px;border-radius:99px;font-size:12px;color:var(--muted)}
+/* inputs */
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+input,select{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+.btn{background:var(--accent);color:#04201d;border:0;border-radius:12px;padding:13px 18px;font-weight:600;width:100%;margin-top:16px;cursor:pointer}
+.btn.sec{background:var(--card2);color:var(--text)}
+.btn.del{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+.btn:active{opacity:.8}
+.err{color:var(--danger);font-size:14px;min-height:20px;margin-top:10px}
+/* seg */
+.seg{display:flex;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
+.seg button{flex:1;background:none;border:0;padding:9px;border-radius:9px;color:var(--muted);font-weight:600}
+.seg button.on{background:var(--accent);color:#04201d}
+/* back */
+.back{background:none;border:0;color:var(--accent);padding:4px 0;font-size:16px;cursor:pointer}
+/* expense */
+.day{color:var(--muted);font-size:13px;margin:16px 4px 8px;display:flex;justify-content:space-between}
+.exp{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px;margin-bottom:8px;cursor:pointer}
+.ico{width:40px;height:40px;border-radius:12px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.exp .mid{flex:1;min-width:0}
+.exp .mid div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exp .rt{text-align:right}
+.exp .rt b{display:block}
+/* bars */
+.bar{margin:10px 0}
+.bl{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5px}
+.bt{height:10px;background:var(--card2);border-radius:99px;overflow:hidden}
+.bt i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#38bdf8);border-radius:99px}
+/* fab + nav */
+.fab{position:fixed;right:20px;bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--accent);color:#04201d;border:0;font-size:32px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:20;cursor:pointer}
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(15,23,42,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:30}
+nav button{flex:1;background:none;border:0;padding:10px 0 8px;color:var(--muted);font-size:12px;cursor:pointer}
+nav button span{display:block;font-size:22px}
+nav button.on{color:var(--accent)}
+/* sheet */
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:50}
+#overlay.show{display:flex}
+#sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:10px 18px calc(24px + env(safe-area-inset-bottom))}
+.grab{width:42px;height:5px;background:var(--line);border-radius:9px;margin:4px auto 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:8px 13px;font-size:14px;cursor:pointer}
+.chip.on{background:var(--accent);color:#04201d;border-color:var(--accent)}
+.prev{margin-top:14px;padding:12px;border-radius:12px;background:var(--card2);text-align:center;color:var(--accent);font-weight:600}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:#0b1220;border:1px solid var(--line);padding:10px 16px;border-radius:12px;z-index:99;display:none;max-width:90%}
+.empty{text-align:center;color:var(--muted);padding:40px 10px}
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<!-- LOGIN -->
+<div id="login" class="hide">
+  <form class="lbox" onsubmit="doLogin(event)">
+    <h1>✈️ Trip Tracker</h1>
+    <p>Sign in to see your trips</p>
+    <label>Username</label>
+    <input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" required>
+    <label>Password</label>
+    <input id="lp" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Sign in</button>
+    <div class="err" id="lerr"></div>
+  </form>
+</div>
+
+<!-- MAIN -->
+<div id="main" class="hide">
+  <div id="app"></div>
+  <button class="fab" id="fab" onclick="fabClick()">+</button>
+  <nav>
+    <button id="n-trips" onclick="go('trips')"><span>🧳</span>Trips</button>
+    <button id="n-overview" onclick="go('overview')"><span>📊</span>Overview</button>
+  </nav>
+</div>
+
+<div id="overlay" onclick="if(event.target===this)closeSheet()"><div id="sheet"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+/* ============ CONFIG — paste your Supabase values ============ */
+const SUPABASE_URL = 'https://mdztaladsmjwwzyxsktq.supabase.co/';
+const SUPABASE_KEY = 'sb_publishable_619YsUk55xSMwh6OhPc5Cw_w2N1TNRX';
+const EMAIL_DOMAIN = '@triptracker.app'; // username "sudarshan" becomes sudarshan@triptracker.app
+/* ============================================================ */
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const CURRENCIES = [
+ ['MYR','Malaysia'],['SGD','Singapore'],['THB','Thailand'],['IDR','Indonesia'],['VND','Vietnam'],['PHP','Philippines'],
+ ['AED','UAE'],['USD','USA'],['EUR','Europe'],['GBP','UK'],['CHF','Switzerland'],['JPY','Japan'],['KRW','South Korea'],
+ ['CNY','China'],['HKD','Hong Kong'],['AUD','Australia'],['NZD','New Zealand'],['CAD','Canada'],['LKR','Sri Lanka'],
+ ['NPR','Nepal'],['BTN','Bhutan'],['MVR','Maldives'],['QAR','Qatar'],['SAR','Saudi Arabia'],['OMR','Oman'],['TRY','Turkey'],
+ ['EGP','Egypt'],['ZAR','South Africa'],['KES','Kenya'],['MUR','Mauritius'],['INR','India (domestic)']
+];
+const CATS = [['Food','🍜'],['Transport','🚕'],['Stay','🏨'],['Shopping','🛍️'],['Sightseeing','🎟️'],['Other','📦']];
+const catIcon = c => (CATS.find(x=>x[0]===c)||['','📦'])[1];
+
+let state = {trips:[], expenses:[], view:'trips', tripId:null, tab:'expenses'};
+let selCat = 'Food';
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr = n => '₹' + Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:0});
+const num = (n,d=2) => Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+const today = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const fmtDate = s => new Date(s+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
+const toInr = (e,t) => e.currency==='INR' ? Number(e.amount) : Number(e.amount)*Number(t.rate);
+const curTrip = () => state.trips.find(t=>t.id===state.tripId);
+const countryOf = code => { const c=CURRENCIES.find(x=>x[0]===code); return c?c[1]:code; };
+function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display='none',2800); }
+
+/* ---------- stats ---------- */
+function tripStats(t){
+  const ex = state.expenses.filter(e=>e.trip_id===t.id);
+  let total=0; const byCat={}, byDay={};
+  ex.forEach(e=>{
+    const v=toInr(e,t), c=e.category||'Other';
+    total+=v; byCat[c]=(byCat[c]||0)+v; byDay[e.spent_on]=(byDay[e.spent_on]||0)+v;
+  });
+  const days=Object.keys(byDay).length;
+  let biggest=null; ex.forEach(e=>{ if(!biggest||toInr(e,t)>toInr(biggest,t)) biggest=e; });
+  return {ex,total,byCat,byDay,days,avg:days?total/days:0,biggest,local:total/(Number(t.rate)||1)};
+}
+function bars(obj, labelFn){
+  const en=Object.entries(obj).sort((a,b)=>b[1]-a[1]);
+  if(!en.length) return '<p class="muted">No data yet</p>';
+  const max=en[0][1]||1, sum=en.reduce((s,x)=>s+x[1],0)||1;
+  return en.map(([k,v])=>`<div class="bar"><div class="bl"><span>${labelFn?labelFn(k):esc(k)}</span><span>${inr(v)} · ${Math.round(v/sum*100)}%</span></div><div class="bt"><i style="width:${v/max*100}%"></i></div></div>`).join('');
+}
+
+/* ---------- auth ---------- */
+async function doLogin(e){
+  e.preventDefault();
+  $('#lerr').textContent='';
+  const u=$('#lu').value.trim().toLowerCase(), p=$('#lp').value;
+  const {error}=await sb.auth.signInWithPassword({email:u+EMAIL_DOMAIN,password:p});
+  if(error){ $('#lerr').textContent='Wrong username or password'; return; }
+  start();
+}
+async function logout(){ await sb.auth.signOut(); state={trips:[],expenses:[],view:'trips',tripId:null,tab:'expenses'}; $('#main').classList.add('hide'); $('#login').classList.remove('hide'); $('#lp').value=''; }
+
+async function start(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){ $('#login').classList.remove('hide'); $('#main').classList.add('hide'); return; }
+  $('#login').classList.add('hide'); $('#main').classList.remove('hide');
+  await loadAll(); render();
+}
+async function loadAll(){
+  const [a,b]=await Promise.all([
+    sb.from('trips').select('*').order('created_at',{ascending:false}),
+    sb.from('expenses').select('*').order('spent_on',{ascending:false}).order('created_at',{ascending:false})
+  ]);
+  if(a.error||b.error){ toast((a.error||b.error).message); return; }
+  state.trips=a.data; state.expenses=b.data;
+}
+
+/* ---------- navigation ---------- */
+function go(v){ state.view=v; state.tripId=null; render(); window.scrollTo(0,0); }
+function openTrip(id){ state.view='trip'; state.tripId=id; state.tab='expenses'; render(); window.scrollTo(0,0); }
+function setTab(t){ state.tab=t; render(); }
+function fabClick(){ if(state.view==='trip') expSheet(); else tripSheet(); }
+
+function render(){
+  const app=$('#app');
+  $('#n-trips').classList.toggle('on', state.view!=='overview');
+  $('#n-overview').classList.toggle('on', state.view==='overview');
+  $('#fab').classList.toggle('hide', state.view==='overview' || (state.view==='trip' && state.tab!=='expenses'));
+  if(state.view==='trip' && curTrip()) app.innerHTML=tripView();
+  else if(state.view==='overview') app.innerHTML=overviewView();
+  else { state.view='trips'; app.innerHTML=tripsView(); }
+}
+
+/* ---------- views ---------- */
+function tripsView(){
+  let h='<h2>My Trips</h2>';
+  if(!state.trips.length) return h+'<div class="empty">No trips yet.<br>Tap + to create your first one.</div>';
+  state.trips.forEach(t=>{
+    const s=tripStats(t);
+    h+=`<div class="card trip" onclick="openTrip('${t.id}')">
+      <div class="row"><span class="nm">${esc(t.name)}</span><span class="pill">${esc(t.currency)}</span></div>
+      <div class="big">${inr(s.total)}</div>
+      <div class="muted" style="font-size:14px">${s.ex.length} expense${s.ex.length===1?'':'s'} · 1 ${esc(t.currency)} = ₹${num(t.rate,t.rate<1?4:2)}</div>
+    </div>`;
+  });
+  return h;
+}
+
+function tripView(){
+  const t=curTrip(), s=tripStats(t);
+  let h=`<button class="back" onclick="go('trips')">‹ All trips</button>
+  <div class="row"><h2 style="margin-bottom:4px">${esc(t.name)}</h2><span class="pill">${esc(t.currency)}</span></div>
+  <div class="card"><div class="muted">Total spent</div><div class="big">${inr(s.total)}</div>
+  <div class="muted">${t.currency==='INR'?'':num(s.local)+' '+esc(t.currency)+' equivalent'}</div></div>
+  <div class="seg">
+    <button class="${state.tab==='expenses'?'on':''}" onclick="setTab('expenses')">Expenses</button>
+    <button class="${state.tab==='stats'?'on':''}" onclick="setTab('stats')">Stats</button>
+    <button class="${state.tab==='rate'?'on':''}" onclick="setTab('rate')">Rate</button>
+  </div>`;
+  if(state.tab==='expenses') h+=expList(t,s);
+  else if(state.tab==='stats') h+=tripStatsView(t,s);
+  else h+=rateView(t);
+  return h;
+}
+
+function expList(t,s){
+  if(!s.ex.length) return '<div class="empty">No expenses yet.<br>Tap + to add one.</div>';
+  const groups={}; s.ex.forEach(e=>{ (groups[e.spent_on]=groups[e.spent_on]||[]).push(e); });
+  let h='';
+  Object.keys(groups).sort().reverse().forEach(d=>{
+    h+=`<div class="day"><span>${fmtDate(d)}</span><span>${inr(s.byDay[d])}</span></div>`;
+    groups[d].forEach(e=>{
+      const isInr=e.currency==='INR';
+      h+=`<div class="exp" onclick="expSheet('${e.id}')">
+        <div class="ico">${catIcon(e.category)}</div>
+        <div class="mid"><div>${esc(e.note||e.category||'Expense')}</div><div class="muted" style="font-size:13px">${esc(e.category||'')}</div></div>
+        <div class="rt"><b>${inr(toInr(e,t))}</b>${isInr?'':`<span class="muted" style="font-size:13px">${num(e.amount)} ${esc(e.currency)}</span>`}</div>
+      </div>`;
+    });
+  });
+  return h;
+}
+
+function tripStatsView(t,s){
+  if(!s.ex.length) return '<div class="empty">Add some expenses to see stats.</div>';
+  const topCat=Object.entries(s.byCat).sort((a,b)=>b[1]-a[1])[0];
+  const topDay=Object.entries(s.byDay).sort((a,b)=>b[1]-a[1])[0];
+  const bg=s.biggest;
+  let h=`<div class="grid2">
+    <div class="stat"><small>Avg per day</small><b>${inr(s.avg)}</b></div>
+    <div class="stat"><small>Days with spend</small><b>${s.days}</b></div>
+    <div class="stat"><small>Expenses</small><b>${s.ex.length}</b></div>
+    <div class="stat"><small>Avg per expense</small><b>${inr(s.total/s.ex.length)}</b></div>
+    <div class="stat"><small>Top category</small><b>${catIcon(topCat[0])} ${esc(topCat[0])}</b></div>
+    <div class="stat"><small>Priciest day</small><b>${fmtDate(topDay[0]).split(',')[1]||fmtDate(topDay[0])}</b><div class="muted" style="font-size:13px">${inr(topDay[1])}</div></div>
+  </div>
+  <div class="card"><div class="muted">Biggest expense</div><div class="row" style="margin-top:6px"><span>${catIcon(bg.category)} ${esc(bg.note||bg.category)}</span><b>${inr(toInr(bg,t))}</b></div></div>
+  <div class="card"><b>By category</b>${bars(s.byCat,k=>catIcon(k)+' '+esc(k))}</div>
+  <div class="card"><b>Daily spending</b>${bars(Object.fromEntries(Object.entries(s.byDay).sort().map(([d,v])=>[d,v])),d=>fmtDate(d))}</div>`;
+  return h;
+}
+
+function rateView(t){
+  return `<div class="card">
+    <b>Conversion rate</b>
+    <p class="muted" style="margin:6px 0 0">1 ${esc(t.currency)} = how many ₹? Changing this re-calculates every expense in this trip.</p>
+    <label>1 ${esc(t.currency)} = ₹</label>
+    <input id="rr" type="number" inputmode="decimal" step="any" value="${t.rate}">
+    <label>Trip name</label>
+    <input id="rn" value="${esc(t.name)}">
+    <button class="btn" onclick="saveRate()">Save</button>
+  </div>
+  <button class="btn del" onclick="delTrip()">Delete this trip</button>`;
+}
+
+function overviewView(){
+  let total=0, cats={}, perTrip={}, all=[];
+  state.trips.forEach(t=>{
+    const s=tripStats(t); total+=s.total; perTrip[t.name]=s.total;
+    Object.entries(s.byCat).forEach(([k,v])=>cats[k]=(cats[k]||0)+v);
+    s.ex.forEach(e=>all.push({e,t,v:toInr(e,t)}));
+  });
+  all.sort((a,b)=>b.v-a.v);
+  let h=`<div class="row"><h2>Overview</h2><button class="back" onclick="logout()">Sign out</button></div>
+  <div class="card"><div class="muted">All trips combined</div><div class="big">${inr(total)}</div></div>
+  <div class="grid2">
+    <div class="stat"><small>Trips</small><b>${state.trips.length}</b></div>
+    <div class="stat"><small>Expenses</small><b>${state.expenses.length}</b></div>
+  </div>`;
+  if(!state.expenses.length) return h+'<div class="empty">Nothing to show yet.</div>';
+  h+=`<div class="card"><b>Spend per trip</b>${bars(perTrip)}</div>
+  <div class="card"><b>All trips by category</b>${bars(cats,k=>catIcon(k)+' '+esc(k))}</div>
+  <div class="card"><b>Top 5 biggest expenses</b>`;
+  all.slice(0,5).forEach(x=>{
+    h+=`<div class="row" style="margin-top:12px"><span>${catIcon(x.e.category)} ${esc(x.e.note||x.e.category)}<br><span class="muted" style="font-size:13px">${esc(x.t.name)}</span></span><b>${inr(x.v)}</b></div>`;
+  });
+  return h+'</div>';
+}
+
+/* ---------- sheets ---------- */
+function openSheet(html){ $('#sheet').innerHTML='<div class="grab"></div>'+html; $('#overlay').classList.add('show'); }
+function closeSheet(){ $('#overlay').classList.remove('show'); }
+
+function tripSheet(){
+  const opts=CURRENCIES.map(c=>`<option value="${c[0]}">${c[1]} — ${c[0]}</option>`).join('')+'<option value="__other">Other (type code)…</option>';
+  openSheet(`<h2>New trip</h2>
+    <label>Trip name</label><input id="tn" placeholder="e.g. Malaysia" autocomplete="off">
+    <label>Local currency</label><select id="tc" onchange="curChanged()">${opts}</select>
+    <input id="tcc" class="hide" placeholder="Currency code e.g. BRL" style="margin-top:8px" maxlength="5" oninput="curChanged()">
+    <label>Conversion rate: 1 <span id="rl">MYR</span> = ₹</label>
+    <input id="tr" type="number" inputmode="decimal" step="any" placeholder="e.g. 19.5">
+    <button class="btn" onclick="saveTrip()">Create trip</button>`);
+}
+function curChanged(){
+  const v=$('#tc').value; $('#tcc').classList.toggle('hide', v!=='__other');
+  const code = v==='__other' ? ($('#tcc').value.toUpperCase()||'?') : v;
+  $('#rl').textContent=code;
+  if(code==='INR') $('#tr').value=1;
+}
+async function saveTrip(){
+  const name=$('#tn').value.trim(); let cur=$('#tc').value;
+  if(cur==='__other') cur=$('#tcc').value.trim().toUpperCase();
+  const rate=parseFloat($('#tr').value);
+  if(!name||!cur||!(rate>0)) return toast('Enter name, currency and a rate');
+  const {data,error}=await sb.from('trips').insert({name,currency:cur,rate}).select().single();
+  if(error) return toast(error.message);
+  state.trips.unshift(data); closeSheet(); openTrip(data.id);
+}
+
+function expSheet(id){
+  const t=curTrip(); const e=id?state.expenses.find(x=>x.id===id):null;
+  selCat = e ? (e.category||'Other') : 'Food';
+  const cur = e ? e.currency : t.currency;
+  const curOpts = `<option value="${esc(t.currency)}" ${cur===t.currency?'selected':''}>${esc(t.currency)} (${esc(countryOf(t.currency))})</option>`
+    + (t.currency!=='INR' ? `<option value="INR" ${cur==='INR'?'selected':''}>INR (spent in rupees)</option>` : '');
+  openSheet(`<h2>${e?'Edit expense':'Add expense'}</h2>
+    <label>Amount</label><input id="ea" type="number" inputmode="decimal" step="any" value="${e?e.amount:''}" oninput="prev()" placeholder="0.00">
+    <label>Currency</label><select id="ec" onchange="prev()">${curOpts}</select>
+    <label>For what</label><input id="en" value="${esc(e?e.note:'')}" placeholder="e.g. Nasi lemak breakfast" autocomplete="off">
+    <label>Category</label><div class="chips" id="chips"></div>
+    <label>Date</label><input id="ed" type="date" value="${e?e.spent_on:today()}">
+    <div class="prev" id="pv"></div>
+    <button class="btn" onclick="saveExp('${e?e.id:''}')">${e?'Save changes':'Add expense'}</button>
+    ${e?`<button class="btn del" onclick="delExp('${e.id}')">Delete</button>`:''}`);
+  drawChips(); prev();
+}
+function drawChips(){
+  $('#chips').innerHTML=CATS.map(c=>`<span class="chip ${selCat===c[0]?'on':''}" onclick="pickCat('${c[0]}')">${c[1]} ${c[0]}</span>`).join('');
+}
+function pickCat(c){ selCat=c; drawChips(); }
+function prev(){
+  const t=curTrip(), a=parseFloat($('#ea').value)||0, c=$('#ec').value;
+  $('#pv').textContent = '≈ ' + inr(c==='INR'?a:a*t.rate);
+}
+async function saveExp(id){
+  const t=curTrip();
+  const amount=parseFloat($('#ea').value), currency=$('#ec').value;
+  const note=$('#en').value.trim(), spent_on=$('#ed').value||today();
+  if(!(amount>0)) return toast('Enter an amount');
+  const row={trip_id:t.id,amount,currency,note,category:selCat,spent_on};
+  if(id){
+    const {data,error}=await sb.from('expenses').update(row).eq('id',id).select().single();
+    if(error) return toast(error.message);
+    state.expenses=state.expenses.map(x=>x.id===id?data:x);
+  } else {
+    const {data,error}=await sb.from('expenses').insert(row).select().single();
+    if(error) return toast(error.message);
+    state.expenses.unshift(data);
+  }
+  state.expenses.sort((a,b)=>b.spent_on.localeCompare(a.spent_on)||String(b.created_at).localeCompare(String(a.created_at)));
+  closeSheet(); render();
+}
+async function delExp(id){
+  if(!confirm('Delete this expense?')) return;
+  const {error}=await sb.from('expenses').delete().eq('id',id);
+  if(error) return toast(error.message);
+  state.expenses=state.expenses.filter(x=>x.id!==id); closeSheet(); render();
+}
+async function saveRate(){
+  const t=curTrip(), rate=parseFloat($('#rr').value), name=$('#rn').value.trim();
+  if(!(rate>0)||!name) return toast('Enter a name and a valid rate');
+  const {data,error}=await sb.from('trips').update({rate,name}).eq('id',t.id).select().single();
+  if(error) return toast(error.message);
+  state.trips=state.trips.map(x=>x.id===t.id?data:x); toast('Saved'); state.tab='expenses'; render();
+}
+async function delTrip(){
+  const t=curTrip();
+  if(!confirm('Delete "'+t.name+'" and all its expenses? This cannot be undone.')) return;
+  const {error}=await sb.from('trips').delete().eq('id',t.id);
+  if(error) return toast(error.message);
+  state.trips=state.trips.filter(x=>x.id!==t.id); state.expenses=state.expenses.filter(x=>x.trip_id!==t.id);
+  go('trips');
+}
+
+/* ---------- boot ---------- */
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+start();
+</script>
+</body>
+</html>
