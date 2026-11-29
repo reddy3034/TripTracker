@@ -117,8 +117,8 @@ nav button.on{color:var(--accent)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============ CONFIG — paste your Supabase values ============ */
-const SUPABASE_URL = 'https://mdztaladsmjwwzyxsktq.supabase.co/';
-const SUPABASE_KEY = 'sb_publishable_619YsUk55xSMwh6OhPc5Cw_w2N1TNRX';
+const SUPABASE_URL = 'PASTE_YOUR_SUPABASE_URL';
+const SUPABASE_KEY = 'PASTE_YOUR_SUPABASE_ANON_KEY';
 const EMAIL_DOMAIN = '@triptracker.app'; // username "sudarshan" becomes sudarshan@triptracker.app
 /* ============================================================ */
 
@@ -132,10 +132,16 @@ const CURRENCIES = [
  ['EGP','Egypt'],['ZAR','South Africa'],['KES','Kenya'],['MUR','Mauritius'],['INR','India (domestic)']
 ];
 const CATS = [['Food','🍜'],['Transport','🚕'],['Stay','🏨'],['Shopping','🛍️'],['Sightseeing','🎟️'],['Other','📦']];
-const catIcon = c => (CATS.find(x=>x[0]===c)||['','📦'])[1];
+const catIcon = c => {
+  const d=CATS.find(x=>x[0]===c); if(d) return d[1];
+  for(const t of state.trips){ const m=(t.categories||[]).find(x=>x.name===c); if(m) return m.emoji; }
+  return '📦';
+};
+const tripCats = t => CATS.map(c=>({name:c[0],emoji:c[1]})).concat(t.categories||[]);
 
 let state = {trips:[], expenses:[], view:'trips', tripId:null, tab:'expenses'};
 let selCat = 'Food';
+let newParent = null;
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -150,16 +156,22 @@ const countryOf = code => { const c=CURRENCIES.find(x=>x[0]===code); return c?c[
 function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display='none',2800); }
 
 /* ---------- stats ---------- */
-function tripStats(t){
-  const ex = state.expenses.filter(e=>e.trip_id===t.id);
-  let total=0; const byCat={}, byDay={};
-  ex.forEach(e=>{
-    const v=toInr(e,t), c=e.category||'Other';
-    total+=v; byCat[c]=(byCat[c]||0)+v; byDay[e.spent_on]=(byDay[e.spent_on]||0)+v;
+function descendants(id){
+  const out=[]; state.trips.filter(x=>x.parent_id===id).forEach(c=>{ out.push(c); descendants(c.id).forEach(d=>out.push(d)); });
+  return out;
+}
+function statsFor(t, deep){
+  const trips = deep ? [t].concat(descendants(t.id)) : [t];
+  const pairs=[];
+  trips.forEach(tt=>state.expenses.filter(e=>e.trip_id===tt.id).forEach(e=>pairs.push({e,t:tt,v:toInr(e,tt)})));
+  let total=0, biggest=null; const byCat={}, byDay={};
+  pairs.forEach(p=>{
+    const c=p.e.category||'Other';
+    total+=p.v; byCat[c]=(byCat[c]||0)+p.v; byDay[p.e.spent_on]=(byDay[p.e.spent_on]||0)+p.v;
+    if(!biggest||p.v>biggest.v) biggest=p;
   });
   const days=Object.keys(byDay).length;
-  let biggest=null; ex.forEach(e=>{ if(!biggest||toInr(e,t)>toInr(biggest,t)) biggest=e; });
-  return {ex,total,byCat,byDay,days,avg:days?total/days:0,biggest,local:total/(Number(t.rate)||1)};
+  return {pairs,ex:pairs.map(p=>p.e),total,byCat,byDay,days,avg:days?total/days:0,biggest};
 }
 function bars(obj, labelFn){
   const en=Object.entries(obj).sort((a,b)=>b[1]-a[1]);
@@ -213,32 +225,55 @@ function render(){
 /* ---------- views ---------- */
 function tripsView(){
   let h='<h2>My Trips</h2>';
-  if(!state.trips.length) return h+'<div class="empty">No trips yet.<br>Tap + to create your first one.</div>';
-  state.trips.forEach(t=>{
-    const s=tripStats(t);
+  const top=state.trips.filter(t=>!t.parent_id);
+  if(!top.length) return h+'<div class="empty">No trips yet.<br>Tap + to create your first one.</div>';
+  top.forEach(t=>{
+    const s=statsFor(t,true), own=statsFor(t,false), subs=state.trips.filter(x=>x.parent_id===t.id).length;
     h+=`<div class="card trip" onclick="openTrip('${t.id}')">
       <div class="row"><span class="nm">${esc(t.name)}</span><span class="pill">${esc(t.currency)}</span></div>
       <div class="big">${inr(s.total)}</div>
-      <div class="muted" style="font-size:14px">${s.ex.length} expense${s.ex.length===1?'':'s'} · 1 ${esc(t.currency)} = ₹${num(t.rate,t.rate<1?4:2)}</div>
+      <div class="muted" style="font-size:14px">${own.ex.length} expense${own.ex.length===1?'':'s'}${subs?' · '+subs+' trip'+(subs===1?'':'s')+' inside':''} · 1 ${esc(t.currency)} = ₹${num(t.rate,t.rate<1?4:2)}</div>
     </div>`;
   });
   return h;
 }
 
+function backTrip(){ const t=curTrip(); if(t&&t.parent_id) openTrip(t.parent_id); else go('trips'); }
+
 function tripView(){
-  const t=curTrip(), s=tripStats(t);
-  let h=`<button class="back" onclick="go('trips')">‹ All trips</button>
+  const t=curTrip(), s0=statsFor(t,false), s1=statsFor(t,true);
+  const par=t.parent_id?state.trips.find(x=>x.id===t.parent_id):null;
+  const hasSubs=state.trips.some(x=>x.parent_id===t.id);
+  let h=`<button class="back" onclick="backTrip()">‹ ${par?esc(par.name):'All trips'}</button>
   <div class="row"><h2 style="margin-bottom:4px">${esc(t.name)}</h2><span class="pill">${esc(t.currency)}</span></div>
-  <div class="card"><div class="muted">Total spent</div><div class="big">${inr(s.total)}</div>
-  <div class="muted">${t.currency==='INR'?'':num(s.local)+' '+esc(t.currency)+' equivalent'}</div></div>
+  <div class="card"><div class="muted">Total spent${hasSubs?' (including trips inside)':''}</div><div class="big">${inr(s1.total)}</div>
+  ${hasSubs?`<div class="muted">This trip ${inr(s0.total)} · Trips inside ${inr(s1.total-s0.total)}</div>`:''}
+  ${t.currency==='INR'?'':`<div class="muted">${num(s0.total/(Number(t.rate)||1))} ${esc(t.currency)} ${hasSubs?'in this trip’s own expenses':'equivalent'}</div>`}</div>
   <div class="seg">
     <button class="${state.tab==='expenses'?'on':''}" onclick="setTab('expenses')">Expenses</button>
     <button class="${state.tab==='stats'?'on':''}" onclick="setTab('stats')">Stats</button>
-    <button class="${state.tab==='rate'?'on':''}" onclick="setTab('rate')">Rate</button>
+    <button class="${state.tab==='rate'?'on':''}" onclick="setTab('rate')">Settings</button>
   </div>`;
-  if(state.tab==='expenses') h+=expList(t,s);
-  else if(state.tab==='stats') h+=tripStatsView(t,s);
+  if(state.tab==='expenses') h+=subTripsBlock(t)+expList(t,s0);
+  else if(state.tab==='stats') h+=tripStatsView(t,s1,hasSubs);
   else h+=rateView(t);
+  return h;
+}
+
+function subTripsBlock(t){
+  const subs=state.trips.filter(x=>x.parent_id===t.id);
+  let h='';
+  if(subs.length){
+    h+=`<div class="day"><span>Trips inside ${esc(t.name)}</span></div>`;
+    subs.forEach(c=>{
+      const s=statsFor(c,true);
+      h+=`<div class="card trip" style="padding:14px" onclick="openTrip('${c.id}')">
+        <div class="row"><span class="nm">${esc(c.name)}</span><b>${inr(s.total)}</b></div>
+        <div class="muted" style="font-size:13px;margin-top:2px">${esc(c.currency)} · 1 ${esc(c.currency)} = ₹${num(c.rate,c.rate<1?4:2)}</div>
+      </div>`;
+    });
+  }
+  h+=`<button class="btn sec" style="margin:2px 0 6px" onclick="tripSheet('${t.id}')">＋ Add a trip inside ${esc(t.name)}</button>`;
   return h;
 }
 
@@ -260,26 +295,28 @@ function expList(t,s){
   return h;
 }
 
-function tripStatsView(t,s){
+function tripStatsView(t,s,hasSubs){
   if(!s.ex.length) return '<div class="empty">Add some expenses to see stats.</div>';
   const topCat=Object.entries(s.byCat).sort((a,b)=>b[1]-a[1])[0];
   const topDay=Object.entries(s.byDay).sort((a,b)=>b[1]-a[1])[0];
   const bg=s.biggest;
-  let h=`<div class="grid2">
+  return `${hasSubs?`<p class="muted" style="margin:0 0 10px">Includes trips inside ${esc(t.name)}</p>`:''}
+  <div class="grid2">
     <div class="stat"><small>Avg per day</small><b>${inr(s.avg)}</b></div>
     <div class="stat"><small>Days with spend</small><b>${s.days}</b></div>
     <div class="stat"><small>Expenses</small><b>${s.ex.length}</b></div>
     <div class="stat"><small>Avg per expense</small><b>${inr(s.total/s.ex.length)}</b></div>
     <div class="stat"><small>Top category</small><b>${catIcon(topCat[0])} ${esc(topCat[0])}</b></div>
-    <div class="stat"><small>Priciest day</small><b>${fmtDate(topDay[0]).split(',')[1]||fmtDate(topDay[0])}</b><div class="muted" style="font-size:13px">${inr(topDay[1])}</div></div>
+    <div class="stat"><small>Priciest day</small><b>${(fmtDate(topDay[0]).split(',')[1]||fmtDate(topDay[0])).trim()}</b><div class="muted" style="font-size:13px">${inr(topDay[1])}</div></div>
   </div>
-  <div class="card"><div class="muted">Biggest expense</div><div class="row" style="margin-top:6px"><span>${catIcon(bg.category)} ${esc(bg.note||bg.category)}</span><b>${inr(toInr(bg,t))}</b></div></div>
+  <div class="card"><div class="muted">Biggest expense</div><div class="row" style="margin-top:6px"><span>${catIcon(bg.e.category)} ${esc(bg.e.note||bg.e.category)}</span><b>${inr(bg.v)}</b></div></div>
   <div class="card"><b>By category</b>${bars(s.byCat,k=>catIcon(k)+' '+esc(k))}</div>
-  <div class="card"><b>Daily spending</b>${bars(Object.fromEntries(Object.entries(s.byDay).sort().map(([d,v])=>[d,v])),d=>fmtDate(d))}</div>`;
-  return h;
+  <div class="card"><b>Daily spending</b>${bars(Object.fromEntries(Object.entries(s.byDay).sort()),d=>fmtDate(d))}</div>`;
 }
 
 function rateView(t){
+  const custom=t.categories||[];
+  const subCount=descendants(t.id).length;
   return `<div class="card">
     <b>Conversion rate</b>
     <p class="muted" style="margin:6px 0 0">1 ${esc(t.currency)} = how many ₹? Changing this re-calculates every expense in this trip.</p>
@@ -289,16 +326,21 @@ function rateView(t){
     <input id="rn" value="${esc(t.name)}">
     <button class="btn" onclick="saveRate()">Save</button>
   </div>
-  <button class="btn del" onclick="delTrip()">Delete this trip</button>`;
+  <div class="card">
+    <b>My categories for this trip</b>
+    ${custom.length?custom.map((c,i)=>`<div class="row" style="margin-top:10px"><span>${esc(c.emoji)} ${esc(c.name)}</span><button class="back" style="color:var(--danger)" onclick="removeCat(${i})">Remove</button></div>`).join(''):'<p class="muted" style="margin:6px 0 0">None yet. Add one while adding an expense (tap “＋ New” under Category).</p>'}
+  </div>
+  <button class="btn del" onclick="delTrip()">Delete this trip${subCount?' and the '+subCount+' trip'+(subCount===1?'':'s')+' inside':''}</button>`;
 }
 
 function overviewView(){
   let total=0, cats={}, perTrip={}, all=[];
   state.trips.forEach(t=>{
-    const s=tripStats(t); total+=s.total; perTrip[t.name]=s.total;
+    const s=statsFor(t,false); total+=s.total;
     Object.entries(s.byCat).forEach(([k,v])=>cats[k]=(cats[k]||0)+v);
-    s.ex.forEach(e=>all.push({e,t,v:toInr(e,t)}));
+    s.pairs.forEach(p=>all.push(p));
   });
+  state.trips.filter(t=>!t.parent_id).forEach(t=>{ perTrip[t.name]=statsFor(t,true).total; });
   all.sort((a,b)=>b.v-a.v);
   let h=`<div class="row"><h2>Overview</h2><button class="back" onclick="logout()">Sign out</button></div>
   <div class="card"><div class="muted">All trips combined</div><div class="big">${inr(total)}</div></div>
@@ -320,9 +362,11 @@ function overviewView(){
 function openSheet(html){ $('#sheet').innerHTML='<div class="grab"></div>'+html; $('#overlay').classList.add('show'); }
 function closeSheet(){ $('#overlay').classList.remove('show'); }
 
-function tripSheet(){
+function tripSheet(parentId){
+  newParent=parentId||null;
+  const par=newParent?state.trips.find(x=>x.id===newParent):null;
   const opts=CURRENCIES.map(c=>`<option value="${c[0]}">${c[1]} — ${c[0]}</option>`).join('')+'<option value="__other">Other (type code)…</option>';
-  openSheet(`<h2>New trip</h2>
+  openSheet(`<h2>${par?'New trip inside '+esc(par.name):'New trip'}</h2>
     <label>Trip name</label><input id="tn" placeholder="e.g. Malaysia" autocomplete="off">
     <label>Local currency</label><select id="tc" onchange="curChanged()">${opts}</select>
     <input id="tcc" class="hide" placeholder="Currency code e.g. BRL" style="margin-top:8px" maxlength="5" oninput="curChanged()">
@@ -341,7 +385,7 @@ async function saveTrip(){
   if(cur==='__other') cur=$('#tcc').value.trim().toUpperCase();
   const rate=parseFloat($('#tr').value);
   if(!name||!cur||!(rate>0)) return toast('Enter name, currency and a rate');
-  const {data,error}=await sb.from('trips').insert({name,currency:cur,rate}).select().single();
+  const {data,error}=await sb.from('trips').insert({name,currency:cur,rate,parent_id:newParent}).select().single();
   if(error) return toast(error.message);
   state.trips.unshift(data); closeSheet(); openTrip(data.id);
 }
@@ -349,14 +393,14 @@ async function saveTrip(){
 function expSheet(id){
   const t=curTrip(); const e=id?state.expenses.find(x=>x.id===id):null;
   selCat = e ? (e.category||'Other') : 'Food';
-  const cur = e ? e.currency : t.currency;
-  const curOpts = `<option value="${esc(t.currency)}" ${cur===t.currency?'selected':''}>${esc(t.currency)} (${esc(countryOf(t.currency))})</option>`
-    + (t.currency!=='INR' ? `<option value="INR" ${cur==='INR'?'selected':''}>INR (spent in rupees)</option>` : '');
+  const cur = e ? e.currency : 'INR';
+  const curOpts = `<option value="INR" ${cur==='INR'?'selected':''}>INR (₹ rupees)</option>`
+    + (t.currency!=='INR' ? `<option value="${esc(t.currency)}" ${cur===t.currency?'selected':''}>${esc(t.currency)} (${esc(countryOf(t.currency))})</option>` : '');
   openSheet(`<h2>${e?'Edit expense':'Add expense'}</h2>
     <label>Amount</label><input id="ea" type="number" inputmode="decimal" step="any" value="${e?e.amount:''}" oninput="prev()" placeholder="0.00">
     <label>Currency</label><select id="ec" onchange="prev()">${curOpts}</select>
     <label>For what</label><input id="en" value="${esc(e?e.note:'')}" placeholder="e.g. Nasi lemak breakfast" autocomplete="off">
-    <label>Category</label><div class="chips" id="chips"></div>
+    <label>Category</label><div class="chips" id="chips"></div><div id="ncbox"></div>
     <label>Date</label><input id="ed" type="date" value="${e?e.spent_on:today()}">
     <div class="prev" id="pv"></div>
     <button class="btn" onclick="saveExp('${e?e.id:''}')">${e?'Save changes':'Add expense'}</button>
@@ -364,9 +408,36 @@ function expSheet(id){
   drawChips(); prev();
 }
 function drawChips(){
-  $('#chips').innerHTML=CATS.map(c=>`<span class="chip ${selCat===c[0]?'on':''}" onclick="pickCat('${c[0]}')">${c[1]} ${c[0]}</span>`).join('');
+  const t=curTrip();
+  $('#chips').innerHTML=tripCats(t).map(c=>`<span class="chip ${selCat===c.name?'on':''}" data-c="${esc(c.name)}">${esc(c.emoji)} ${esc(c.name)}</span>`).join('')
+    +`<span class="chip" id="newchip" style="border-style:dashed">＋ New</span>`;
+  document.querySelectorAll('#chips .chip[data-c]').forEach(el=>el.onclick=()=>pickCat(el.dataset.c));
+  $('#newchip').onclick=newCatForm;
 }
 function pickCat(c){ selCat=c; drawChips(); }
+function newCatForm(){
+  $('#ncbox').innerHTML=`<div class="card" style="background:var(--card2);margin:10px 0 0;padding:12px">
+    <div style="display:flex;gap:8px"><input id="nce" placeholder="😀" maxlength="8" style="width:72px;text-align:center;font-size:20px"><input id="ncn" placeholder="Category name" maxlength="24" autocomplete="off"></div>
+    <div style="display:flex;gap:8px"><button class="btn" style="margin-top:10px" onclick="saveCat()">Add category</button><button class="btn sec" style="margin-top:10px;background:var(--card)" onclick="$('#ncbox').innerHTML=''">Cancel</button></div>
+  </div>`;
+  $('#ncn').focus();
+}
+async function saveCat(){
+  const t=curTrip(); const name=$('#ncn').value.trim(); const emoji=($('#nce').value.trim()||'🏷️');
+  if(!name) return toast('Enter a category name');
+  if(tripCats(t).some(c=>c.name.toLowerCase()===name.toLowerCase())) return toast('That category already exists');
+  const cats=(t.categories||[]).concat([{name,emoji}]);
+  const {data,error}=await sb.from('trips').update({categories:cats}).eq('id',t.id).select().single();
+  if(error) return toast(error.message);
+  state.trips=state.trips.map(x=>x.id===t.id?data:x);
+  selCat=name; $('#ncbox').innerHTML=''; drawChips();
+}
+async function removeCat(i){
+  const t=curTrip(); const cats=(t.categories||[]).filter((_,k)=>k!==i);
+  const {data,error}=await sb.from('trips').update({categories:cats}).eq('id',t.id).select().single();
+  if(error) return toast(error.message);
+  state.trips=state.trips.map(x=>x.id===t.id?data:x); render();
+}
 function prev(){
   const t=curTrip(), a=parseFloat($('#ea').value)||0, c=$('#ec').value;
   $('#pv').textContent = '≈ ' + inr(c==='INR'?a:a*t.rate);
@@ -404,11 +475,12 @@ async function saveRate(){
 }
 async function delTrip(){
   const t=curTrip();
-  if(!confirm('Delete "'+t.name+'" and all its expenses? This cannot be undone.')) return;
+  if(!confirm('Delete "'+t.name+'", its expenses'+(descendants(t.id).length?' and all trips inside it':'')+'? This cannot be undone.')) return;
   const {error}=await sb.from('trips').delete().eq('id',t.id);
   if(error) return toast(error.message);
-  state.trips=state.trips.filter(x=>x.id!==t.id); state.expenses=state.expenses.filter(x=>x.trip_id!==t.id);
-  go('trips');
+  const gone=new Set([t.id].concat(descendants(t.id).map(d=>d.id)));
+  state.trips=state.trips.filter(x=>!gone.has(x.id)); state.expenses=state.expenses.filter(x=>!gone.has(x.trip_id));
+  if(t.parent_id && state.trips.some(x=>x.id===t.parent_id)) openTrip(t.parent_id); else go('trips');
 }
 
 /* ---------- boot ---------- */
